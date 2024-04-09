@@ -1,0 +1,597 @@
+
+<!DOCTYPE html>
+<html>
+	<head>
+		<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+		<title>streamer: Go Coverage Report</title>
+		<style>
+			body {
+				background: black;
+				color: rgb(80, 80, 80);
+			}
+			body, pre, #legend span {
+				font-family: Menlo, monospace;
+				font-weight: bold;
+			}
+			#topbar {
+				background: black;
+				position: fixed;
+				top: 0; left: 0; right: 0;
+				height: 42px;
+				border-bottom: 1px solid rgb(80, 80, 80);
+			}
+			#content {
+				margin-top: 50px;
+			}
+			#nav, #legend {
+				float: left;
+				margin-left: 10px;
+			}
+			#legend {
+				margin-top: 12px;
+			}
+			#nav {
+				margin-top: 10px;
+			}
+			#legend span {
+				margin: 0 5px;
+			}
+			.cov0 { color: rgb(192, 0, 0) }
+.cov1 { color: rgb(128, 128, 128) }
+.cov2 { color: rgb(116, 140, 131) }
+.cov3 { color: rgb(104, 152, 134) }
+.cov4 { color: rgb(92, 164, 137) }
+.cov5 { color: rgb(80, 176, 140) }
+.cov6 { color: rgb(68, 188, 143) }
+.cov7 { color: rgb(56, 200, 146) }
+.cov8 { color: rgb(44, 212, 149) }
+.cov9 { color: rgb(32, 224, 152) }
+.cov10 { color: rgb(20, 236, 155) }
+
+		</style>
+	</head>
+	<body>
+		<div id="topbar">
+			<div id="nav">
+				<select id="files">
+				
+				<option value="file0">github.com/tsawler/streamer/encoders.go (0.0%)</option>
+				
+				<option value="file1">github.com/tsawler/streamer/pool.go (100.0%)</option>
+				
+				<option value="file2">github.com/tsawler/streamer/streamer.go (92.9%)</option>
+				
+				</select>
+			</div>
+			<div id="legend">
+				<span>not tracked</span>
+			
+				<span class="cov0">not covered</span>
+				<span class="cov8">covered</span>
+			
+			</div>
+		</div>
+		<div id="content">
+		
+		<pre class="file" id="file0" style="display: none">package streamer
+
+import (
+        "fmt"
+        "github.com/xfrr/goffmpeg/transcoder"
+        "log"
+        "os/exec"
+        "strconv"
+)
+
+// Encoder is an interface for encoding video. Any type that wants to satisfy
+// this interface must implement all its methods.
+type Encoder interface {
+        EncodeToMP4(v *Video, baseFileName string) error
+        EncodeToHLS(v *Video, baseFileName string) error
+        EncodeToHLSEncrypted(v *Video, baseFileName string) error
+}
+
+// VideoEncoder is a type which satisfies the Encoder interface.
+type VideoEncoder struct{}
+
+// EncodeToMP4 takes a Video object and a base file name, and encodes to MP4 format.
+func (ve *VideoEncoder) EncodeToMP4(v *Video, baseFileName string) error <span class="cov0" title="0">{
+        // Create a transcoder.
+        trans := new(transcoder.Transcoder)
+
+        // Build output path.
+        outputPath := fmt.Sprintf("%s/%s.mp4", v.OutputDir, baseFileName)
+
+        // Initialize the transcoder.
+        err := trans.Initialize(v.InputFile, outputPath)
+        if err != nil </span><span class="cov0" title="0">{
+                return err
+        }</span>
+
+        // Set codec.
+        <span class="cov0" title="0">trans.MediaFile().SetVideoCodec("libx264")
+
+        // Start transcoder process.
+        done := trans.Run(false)
+
+        // Wait for the transcoding process to end.
+        err = &lt;-done
+        if err != nil </span><span class="cov0" title="0">{
+                return err
+        }</span>
+
+        <span class="cov0" title="0">return nil</span>
+}
+
+// EncodeToHLS takes a Video object and a base file name, and encodes to HLS format.
+func (ve *VideoEncoder) EncodeToHLS(v *Video, baseFileName string) error <span class="cov0" title="0">{
+        result := make(chan error)
+
+        go func(result chan error) </span><span class="cov0" title="0">{
+                ffmpegCmd := exec.Command(
+                        "ffmpeg",
+                        "-i", v.InputFile,
+                        "-map", "0:v:0",
+                        "-map", "0:a:0",
+                        "-map", "0:v:0",
+                        "-map", "0:a:0",
+                        "-map", "0:v:0",
+                        "-map", "0:a:0",
+                        "-c:v", "libx264",
+                        "-crf", "22",
+                        "-c:a", "aac",
+                        "-ar", "48000",
+                        "-filter:v:0", "scale=-2:1080",
+                        "-maxrate:v:0", v.Options.MaxRate1080p,
+                        "-b:a:0", "128k",
+                        "-filter:v:1", "scale=-2:720",
+                        "-maxrate:v:1", v.Options.MaxRate720p,
+                        "-b:a:1", "128k",
+                        "-filter:v:2", "scale=-2:480",
+                        "-maxrate:v:2", v.Options.MaxRate480p,
+                        "-b:a:2", "64k",
+                        "-var_stream_map", "v:0,a:0,name:1080p v:1,a:1,name:720p v:2,a:2,name:480p",
+                        "-preset", "slow",
+                        "-hls_list_size", "0",
+                        "-threads", "0",
+                        "-f", "hls",
+                        "-hls_playlist_type", "event",
+                        "-hls_time", strconv.Itoa(v.Options.SegmentDuration),
+                        "-hls_flags", "independent_segments",
+                        "-hls_segment_type", "mpegts",
+                        "-hls_playlist_type", "vod",
+                        "-master_pl_name", fmt.Sprintf("%s.m3u8", baseFileName),
+                        "-profile:v", "baseline", // baseline profile is compatible with most devices
+                        "-level", "3.0",
+                        "-progress", "-",
+                        "-nostats",
+                        fmt.Sprintf("%s/%s-%%v.m3u8", v.OutputDir, baseFileName),
+                )
+
+                _, err := ffmpegCmd.CombinedOutput()
+                result &lt;- err
+        }</span>(result)
+
+        <span class="cov0" title="0">err := &lt;-result
+        if err != nil </span><span class="cov0" title="0">{
+                return err
+        }</span>
+
+        <span class="cov0" title="0">return nil</span>
+}
+
+// EncodeToHLSEncrypted takes a Video object and a base file name, and encodes to encrypted HLS format.
+func (ve *VideoEncoder) EncodeToHLSEncrypted(v *Video, baseFileName string) error <span class="cov0" title="0">{
+        result := make(chan error)
+
+        go func(result chan error) </span><span class="cov0" title="0">{
+                ffmpegCmd := exec.Command(
+                        "ffmpeg",
+                        "-i", v.InputFile,
+                        "-map", "0:v:0",
+                        "-map", "0:a:0",
+                        "-map", "0:v:0",
+                        "-map", "0:a:0",
+                        "-map", "0:v:0",
+                        "-map", "0:a:0",
+                        "-c:v", "libx264",
+                        "-crf", "22",
+                        "-c:a", "aac",
+                        "-ar", "48000",
+                        "-filter:v:0", "scale=-2:1080",
+                        "-maxrate:v:0", v.Options.MaxRate1080p,
+                        "-b:a:0", "128k",
+                        "-filter:v:1", "scale=-2:720",
+                        "-maxrate:v:1", v.Options.MaxRate720p,
+                        "-b:a:1", "128k",
+                        "-filter:v:2", "scale=-2:480",
+                        "-maxrate:v:2", v.Options.MaxRate480p,
+                        "-b:a:2", "64k",
+                        "-var_stream_map", "v:0,a:0,name:1080p v:1,a:1,name:720p v:2,a:2,name:480p",
+                        "-preset", "slow",
+                        "-hls_list_size", "0",
+                        "-threads", "0",
+                        "-f", "hls",
+                        "-hls_playlist_type", "event",
+                        "-hls_time", strconv.Itoa(v.Options.SegmentDuration),
+                        "-hls_flags", "independent_segments",
+                        "-hls_segment_type", "mpegts",
+                        "-hls_key_info_file", v.Options.KeyInfo,
+                        "-hls_playlist_type", "vod",
+                        "-master_pl_name", fmt.Sprintf("%s.m3u8", baseFileName),
+                        "-profile:v", "baseline", // baseline profile is compatible with most devices
+                        "-level", "3.0",
+                        "-progress", "-",
+                        "-nostats",
+                        fmt.Sprintf("%s/%s-%%v.m3u8", v.OutputDir, baseFileName),
+                )
+
+                _, err := ffmpegCmd.CombinedOutput()
+                result &lt;- err
+        }</span>(result)
+
+        <span class="cov0" title="0">err := &lt;-result
+        if err != nil </span><span class="cov0" title="0">{
+                log.Println("Error encoding encrypted:", err.Error())
+                return err
+        }</span>
+
+        <span class="cov0" title="0">return nil</span>
+}
+</pre>
+		
+		<pre class="file" id="file1" style="display: none">package streamer
+
+// VideoProcessingJob is the unit of work to be performed. We wrap this type
+// around a Video, which has all the information we need about the input source
+// and what we want the output to look like.
+type VideoProcessingJob struct {
+        Video Video
+}
+
+// newVideoWorker takes a numeric id and a channel w/ worker pool, and returns
+// a videoWorker object.
+func newVideoWorker(id int, workerPool chan chan VideoProcessingJob) videoWorker <span class="cov8" title="1">{
+        return videoWorker{
+                id:         id,
+                jobQueue:   make(chan VideoProcessingJob),
+                workerPool: workerPool,
+        }
+}</span>
+
+// videoWorker holds info for a pool worker. It has the numeric id of the worker,
+// the job queue, and the worker pool chan. A chan chan is used when the thing you want to
+// send down a channel is another channel to send things back.
+// See http://tleyden.github.io/blog/2013/11/23/understanding-chan-chans-in-go/
+type videoWorker struct {
+        id         int
+        jobQueue   chan VideoProcessingJob      // Where we send jobs to process.
+        workerPool chan chan VideoProcessingJob // Our worker pool channel.
+}
+
+// start starts a worker.
+func (w videoWorker) start() <span class="cov8" title="1">{
+        go func() </span><span class="cov8" title="1">{
+                for </span><span class="cov8" title="1">{
+                        // Add jobQueue to the worker pool.
+                        w.workerPool &lt;- w.jobQueue
+
+                        // Wait for a job to come back.
+                        job := &lt;-w.jobQueue
+
+                        // Process the video with a worker.
+                        w.processVideoJob(job.Video)
+                }</span>
+        }()
+}
+
+// VideoDispatcher holds info for a dispatcher.
+type VideoDispatcher struct {
+        WorkerPool chan chan VideoProcessingJob // Our worker pool channel.
+        maxWorkers int                          // The maximum number of workers in our pool.
+        jobQueue   chan VideoProcessingJob      // The channel we send work to.
+        Processor  Processor
+}
+
+// Run runs the workers.
+func (vd *VideoDispatcher) Run() <span class="cov8" title="1">{
+        for i := 0; i &lt; vd.maxWorkers; i++ </span><span class="cov8" title="1">{
+                worker := newVideoWorker(i+1, vd.WorkerPool)
+                worker.start()
+        }</span>
+
+        <span class="cov8" title="1">go vd.dispatch()</span>
+}
+
+// dispatch dispatches a worker.
+func (vd *VideoDispatcher) dispatch() <span class="cov8" title="1">{
+        for </span><span class="cov8" title="1">{
+                // Wait for a job to come in.
+                job := &lt;-vd.jobQueue
+
+                go func() </span><span class="cov8" title="1">{
+                        workerJobQueue := &lt;-vd.WorkerPool // assign a channel from our worker pool to workerJobPool.
+                        workerJobQueue &lt;- job             // Send the unit of work to our queue.
+                }</span>()
+        }
+}
+
+// processVideoJob processes the main queue job.
+func (w videoWorker) processVideoJob(video Video) <span class="cov8" title="1">{
+        video.encode()
+}</span>
+</pre>
+		
+		<pre class="file" id="file2" style="display: none">package streamer
+
+import (
+        "fmt"
+        "github.com/tsawler/toolbox"
+        "os"
+        "path"
+        "path/filepath"
+        "strings"
+)
+
+// Processor is a simple wrapper for anything that satisfies the Encoder interface.
+// This makes testing possible without actually running ffmpeg.
+type Processor struct {
+        Engine Encoder
+}
+
+// ProcessingMessage is the information sent back to the client.
+type ProcessingMessage struct {
+        ID         int    `json:"id"`          // The ID of the video.
+        Successful bool   `json:"successful"`  // True if successfully encoded.
+        Message    string `json:"message"`     // A human-readable message.
+        OutputFile string `json:"output_file"` // The name of the generated file.
+}
+
+// Video is the type for a video that we wish to process.
+type Video struct {
+        ID           int                    // An arbitrary ID for the video.
+        InputFile    string                 // The path to the input file.
+        OutputDir    string                 // The path to the output directory.
+        EncodingType string                 // mp4, hls, or hls-encrypted.
+        NotifyChan   chan ProcessingMessage // A channel to receive the output message.
+        Options      *VideoOptions          // Options for encoding.
+        Encoder      Processor              // The processing engine we'll use for encoding.
+}
+
+// New creates and returns a new worker pool.
+func New(jobQueue chan VideoProcessingJob, maxWorkers int, encoder ...Processor) *VideoDispatcher <span class="cov8" title="1">{
+        workerPool := make(chan chan VideoProcessingJob, maxWorkers)
+        var p Processor
+        if len(encoder) &gt; 0 </span><span class="cov8" title="1">{
+                p = Processor{
+                        Engine: encoder[0].Engine,
+                }
+        }</span> else<span class="cov8" title="1"> {
+                var e VideoEncoder
+                p = Processor{
+                        Engine: &amp;e,
+                }
+        }</span>
+        <span class="cov8" title="1">return &amp;VideoDispatcher{
+                jobQueue:   jobQueue,
+                maxWorkers: maxWorkers,
+                WorkerPool: workerPool,
+                Processor:  p,
+        }</span>
+}
+
+// VideoOptions allows us to specify encoding options.
+type VideoOptions struct {
+        RenameOutput    bool   // If true, generate random name for output file.
+        Secret          string // For encrypted HLS, the name of the file with the secret.
+        KeyInfo         string // For encrypted HLS, the key info file.
+        SegmentDuration int    // If HLS, how long should segments be in seconds?
+        MaxRate1080p    string // The Maximum rate for 1080p encoding.
+        MaxRate720p     string // The Maximum rate for 720p encoding.
+        MaxRate480p     string // The Maximum rate for 480p encoding.
+}
+
+// NewVideo is a convenience factory method for creating video objects with
+// sensible default values.
+func (vd *VideoDispatcher) NewVideo(id int, input, output, encType string, notifyChan chan ProcessingMessage, ops *VideoOptions) Video <span class="cov8" title="1">{
+        if ops == nil </span><span class="cov8" title="1">{
+                ops = &amp;VideoOptions{}
+        }</span>
+        <span class="cov8" title="1">if ops.MaxRate1080p == "" </span><span class="cov8" title="1">{
+                ops.MaxRate1080p = "1200k"
+        }</span>
+        <span class="cov8" title="1">if ops.MaxRate720p == "" </span><span class="cov8" title="1">{
+                ops.MaxRate720p = "600k"
+        }</span>
+        <span class="cov8" title="1">if ops.MaxRate480p == "" </span><span class="cov8" title="1">{
+                ops.MaxRate480p = "400k"
+        }</span>
+        <span class="cov8" title="1">if encType == "" </span><span class="cov8" title="1">{
+                encType = "mp4"
+        }</span>
+        <span class="cov8" title="1">return Video{
+                ID:           id,
+                InputFile:    input,
+                OutputDir:    output,
+                EncodingType: encType,
+                NotifyChan:   notifyChan,
+                Encoder:      vd.Processor,
+                Options:      ops,
+        }</span>
+}
+
+// encode allows us to encode the source file to one of the supported formats.
+func (v *Video) encode() <span class="cov8" title="1">{
+        var fileName string
+
+        switch v.EncodingType </span>{
+        case "mp4":<span class="cov8" title="1">
+                name, err := v.encodeToMP4()
+                if err != nil </span><span class="cov8" title="1">{
+                        v.sendToNotifyChan(false, "", fmt.Sprintf("error processing %d: %s", v.ID, err.Error()))
+                        return
+                }</span>
+                <span class="cov8" title="1">fileName = fmt.Sprintf("%s.mp4", name)</span>
+        case "hls":<span class="cov8" title="1">
+                name, err := v.encodeToHLS()
+                if err != nil </span><span class="cov8" title="1">{
+                        v.sendToNotifyChan(false, "", fmt.Sprintf("error processing %d: %s", v.ID, err.Error()))
+                        return
+                }</span>
+                <span class="cov8" title="1">fileName = fmt.Sprintf("%s.m3u8", name)</span>
+        case "hls-encrypted":<span class="cov8" title="1">
+                name, err := v.encodeToHLSEncrypted()
+                if err != nil </span><span class="cov8" title="1">{
+                        v.sendToNotifyChan(false, "", fmt.Sprintf("error processing %d: %s", v.ID, err.Error()))
+                        return
+                }</span>
+                <span class="cov8" title="1">fileName = fmt.Sprintf("%s.m3u8", name)</span>
+        default:<span class="cov8" title="1">
+                v.sendToNotifyChan(false, "", fmt.Sprintf("error processing for %d: invalid encoding type", v.ID))
+                return</span>
+        }
+
+        // Encoding was successful.
+        <span class="cov8" title="1">v.sendToNotifyChan(true, fileName, fmt.Sprintf("Video ID #%d processed and saved as %s", v.ID, fmt.Sprintf("%s/%s", v.OutputDir, fileName)))</span>
+}
+
+// encodeToHLSEncrypted takes input file, from receiver v.InputFile, and encodes to HLS format
+// at 1080p, 720p, and 480p, putting resulting files in the output directory
+// specified in the receiver as v.OutputDir. The resulting files are encrypted.
+func (v *Video) encodeToHLSEncrypted() (string, error) <span class="cov8" title="1">{
+        // Make sure output directory exists.
+        err := v.createDirIfNotExists()
+        if err != nil </span><span class="cov0" title="0">{
+                return "", err
+        }</span>
+
+        <span class="cov8" title="1">baseFileName := ""
+
+        if !v.Options.RenameOutput </span><span class="cov8" title="1">{
+                // Get base filename.
+                b := path.Base(v.InputFile)
+                baseFileName = strings.TrimSuffix(b, filepath.Ext(b))
+        }</span> else<span class="cov8" title="1"> {
+                var t toolbox.Tools
+                baseFileName = t.RandomString(10)
+        }</span>
+
+        <span class="cov8" title="1">err = v.Encoder.Engine.EncodeToHLSEncrypted(v, baseFileName)
+        if err != nil </span><span class="cov8" title="1">{
+                return "", err
+        }</span>
+
+        <span class="cov8" title="1">return baseFileName, nil</span>
+}
+
+// encodeToHLS takes input file, from receiver v.InputFile, and encodes to HLS format
+// at 1080p, 720p, and 480p, putting resulting files in the output directory
+// specified in the receiver as v.OutputDir.
+func (v *Video) encodeToHLS() (string, error) <span class="cov8" title="1">{
+        // Make sure output directory exists.
+        err := v.createDirIfNotExists()
+        if err != nil </span><span class="cov0" title="0">{
+                return "", err
+        }</span>
+
+        <span class="cov8" title="1">baseFileName := ""
+
+        if !v.Options.RenameOutput </span><span class="cov8" title="1">{
+                // Get base filename.
+                b := path.Base(v.InputFile)
+                baseFileName = strings.TrimSuffix(b, filepath.Ext(b))
+        }</span> else<span class="cov8" title="1"> {
+                var t toolbox.Tools
+                baseFileName = t.RandomString(10)
+        }</span>
+
+        <span class="cov8" title="1">err = v.Encoder.Engine.EncodeToHLS(v, baseFileName)
+        if err != nil </span><span class="cov8" title="1">{
+                return "", err
+        }</span>
+        <span class="cov8" title="1">return baseFileName, nil</span>
+}
+
+// createDirIfNotExists creates the output directory, and all required
+// parent directories, if it does not already exist.
+func (v *Video) createDirIfNotExists() error <span class="cov8" title="1">{
+        // Create output directory if it does not exist.
+        const mode = 0755
+        if _, err := os.Stat(v.OutputDir); os.IsNotExist(err) </span><span class="cov0" title="0">{
+                err := os.MkdirAll(v.OutputDir, mode)
+                if err != nil </span><span class="cov0" title="0">{
+                        return err
+                }</span>
+        }
+        <span class="cov8" title="1">return nil</span>
+}
+
+// sendToNotifyChan pushes a message down the notify channel.
+func (v *Video) sendToNotifyChan(successful bool, fileName, message string) <span class="cov8" title="1">{
+        v.NotifyChan &lt;- ProcessingMessage{
+                ID:         v.ID,
+                Successful: successful,
+                Message:    message,
+                OutputFile: fileName,
+        }
+}</span>
+
+// encodeToMP4 takes input file, from receiver v.InputFile, and encodes to MP4 format
+// putting resulting file in the output directory specified in the receiver as v.OutputDir.
+func (v *Video) encodeToMP4() (string, error) <span class="cov8" title="1">{
+        // Make sure output directory exists.
+        err := v.createDirIfNotExists()
+        if err != nil </span><span class="cov0" title="0">{
+                return "", err
+        }</span>
+
+        <span class="cov8" title="1">baseFileName := ""
+
+        if !v.Options.RenameOutput </span><span class="cov8" title="1">{
+                // Get base filename.
+                b := path.Base(v.InputFile)
+                baseFileName = strings.TrimSuffix(b, filepath.Ext(b))
+        }</span> else<span class="cov8" title="1"> {
+                var t toolbox.Tools
+                baseFileName = t.RandomString(10)
+        }</span>
+
+        <span class="cov8" title="1">err = v.Encoder.Engine.EncodeToMP4(v, baseFileName)
+        if err != nil </span><span class="cov8" title="1">{
+                return "", err
+        }</span>
+
+        <span class="cov8" title="1">return baseFileName, nil</span>
+}
+</pre>
+		
+		</div>
+	</body>
+	<script>
+	(function() {
+		var files = document.getElementById('files');
+		var visible;
+		files.addEventListener('change', onChange, false);
+		function select(part) {
+			if (visible)
+				visible.style.display = 'none';
+			visible = document.getElementById(part);
+			if (!visible)
+				return;
+			files.value = part;
+			visible.style.display = 'block';
+			location.hash = part;
+		}
+		function onChange() {
+			select(files.value);
+			window.scrollTo(0, 0);
+		}
+		if (location.hash != "") {
+			select(location.hash.substr(1));
+		}
+		if (!visible) {
+			select("file0");
+		}
+	})();
+	</script>
+</html>
