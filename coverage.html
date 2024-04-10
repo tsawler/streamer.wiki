@@ -55,7 +55,7 @@
 			<div id="nav">
 				<select id="files">
 				
-				<option value="file0">github.com/tsawler/streamer/encoders.go (73.3%)</option>
+				<option value="file0">github.com/tsawler/streamer/encoders.go (93.3%)</option>
 				
 				<option value="file1">github.com/tsawler/streamer/pool.go (100.0%)</option>
 				
@@ -109,7 +109,7 @@ func (ve *VideoEncoder) EncodeToMP4(v *Video, baseFileName string) error <span c
         }</span>
 
         // Set codec.
-        <span class="cov0" title="0">trans.MediaFile().SetVideoCodec("libx264")
+        <span class="cov8" title="1">trans.MediaFile().SetVideoCodec("libx264")
 
         // Start transcoder process.
         done := trans.Run(false)
@@ -120,7 +120,7 @@ func (ve *VideoEncoder) EncodeToMP4(v *Video, baseFileName string) error <span c
                 return err
         }</span>
 
-        <span class="cov0" title="0">return nil</span>
+        <span class="cov8" title="1">return nil</span>
 }
 
 // EncodeToHLS takes a Video object and a base file name, and encodes to HLS format.
@@ -177,7 +177,7 @@ func (ve *VideoEncoder) EncodeToHLS(v *Video, baseFileName string) error <span c
                 return err
         }</span>
 
-        <span class="cov0" title="0">return nil</span>
+        <span class="cov8" title="1">return nil</span>
 }
 
 // EncodeToHLSEncrypted takes a Video object and a base file name, and encodes to encrypted HLS format.
